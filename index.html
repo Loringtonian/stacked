@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>STACKED — Find the AI stack that levels you up</title>
+<meta name="description" content="A quiz that assembles your personal AI toolkit and tells you what to use to level up.">
+<meta property="og:title" content="STACKED — Find the AI stack that levels you up">
+<meta property="og:description" content="A 2-minute scan that assembles your personal AI stack.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E0E12'/%3E%3Crect x='7' y='8' width='18' height='3' rx='1.5' fill='%23FF4FD8'/%3E%3Crect x='7' y='14.5' width='18' height='3' rx='1.5' fill='%234FE8E8'/%3E%3Crect x='7' y='21' width='18' height='3' rx='1.5' fill='%23E8E6E0'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0E0E12; --bg-2:#16161C; --bg-3:#1E1E26; --paper:#F4F1EA;
+  --ink:#E8E6E0; --dim:#8A8A94; --line:rgba(255,255,255,.12);
+  --magenta:#FF4FD8; --cyan:#4FE8E8; --grad:linear-gradient(105deg,#FF4FD8,#4FE8E8);
+  --serif:'Instrument Serif',Georgia,serif; --sans:'Space Grotesk',system-ui,sans-serif; --mono:'Space Mono',ui-monospace,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:1.125rem;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden;min-height:100dvh}
+@media(pointer:fine){body{cursor:none}}
+a{color:var(--cyan);text-decoration:none}
+::selection{background:var(--magenta);color:#0E0E12}
+.mono{font-family:var(--mono);text-transform:uppercase;letter-spacing:.2em;font-size:.75rem;font-weight:700;color:var(--dim)}
+.serif{font-family:var(--serif);font-weight:400;line-height:1.02;letter-spacing:-.01em}
+.it{font-style:italic}
+
+/* grain + scanlines */
+#grain{position:fixed;inset:0;z-index:9990;pointer-events:none;opacity:.06;mix-blend-mode:overlay;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:grain .5s steps(2) infinite}
+@keyframes grain{0%{background-position:0 0}50%{background-position:-8px 6px}100%{background-position:5px -4px}}
+.scan{background-image:repeating-linear-gradient(180deg,rgba(255,255,255,.03) 0 1px,transparent 1px 3px)}
+
+/* custom cursor */
+#cdot,#cring{position:fixed;top:0;left:0;z-index:9999;pointer-events:none;border-radius:50%;transform:translate(-50%,-50%);will-change:transform}
+#cdot{width:5px;height:5px;background:var(--magenta)}
+#cring{width:26px;height:26px;border:1.5px solid var(--dim);transition:width .25s,height .25s,background .25s,border-color .25s}
+#cring.hot{width:52px;height:52px;border-color:var(--magenta);background:rgba(255,79,216,.12)}
+#clabel{position:fixed;z-index:9999;pointer-events:none;font-family:var(--mono);font-size:.6rem;letter-spacing:.15em;color:var(--magenta);transform:translate(14px,14px);opacity:0;transition:opacity .2s}
+@media(pointer:coarse){#cdot,#cring,#clabel{display:none}}
+
+/* top bar */
+#topbar{position:fixed;top:0;left:0;right:0;z-index:200;display:flex;align-items:center;justify-content:space-between;padding:20px 28px;pointer-events:none}
+#topbar>*{pointer-events:auto}
+#topbar.hide{opacity:0;transform:translateY(-10px);transition:.4s}
+.wordmark{font-family:var(--mono);font-weight:700;letter-spacing:.28em;font-size:.82rem;color:var(--ink)}
+.wordmark b{color:var(--magenta)}
+#counter{font-family:var(--mono);font-size:.75rem;letter-spacing:.15em;color:var(--dim)}
+#counter b{color:var(--cyan)}
+#pline{position:fixed;top:0;left:0;height:2px;width:0;background:var(--cyan);z-index:210;transition:width .5s ease;box-shadow:0 0 8px var(--cyan)}
+
+/* screens */
+.screen{position:fixed;inset:0;display:none;overflow-y:auto}
+.screen.on{display:block}
+.pad{max-width:1180px;margin:0 auto;padding:104px 28px 80px;min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
+.reveal{animation:reveal .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes reveal{from{opacity:0;transform:translateY(24px);clip-path:inset(0 0 100% 0)}to{opacity:1;transform:none;clip-path:inset(0 0 0 0)}}
+.leaving{animation:leave .3s ease forwards}
+@keyframes leave{to{opacity:0;transform:translateY(-24px)}}
+
+/* landing */
+#hero-fx{position:fixed;inset:0;z-index:0;opacity:.9}
+#landing .pad{position:relative;z-index:1}
+.kicker{margin-bottom:26px}
+.h-title{font-family:var(--serif);font-size:clamp(3rem,9vw,9rem);line-height:.96;margin-bottom:28px}
+.h-title .it{color:var(--paper)}
+.h-sub{color:var(--dim);max-width:34ch;margin-bottom:40px}
+.h-meta{font-family:var(--mono);font-size:.72rem;letter-spacing:.15em;color:var(--dim);margin-top:26px}
+.cta{display:inline-flex;align-items:center;gap:12px;font-family:var(--sans);font-weight:700;font-size:1.05rem;color:var(--ink);
+  background:var(--bg-2);border:1px solid var(--line);padding:18px 30px;position:relative;overflow:hidden;will-change:transform}
+.cta::before{content:'';position:absolute;inset:0;background:var(--grad);opacity:0;transition:opacity .3s;z-index:-1}
+.cta:hover{color:#0E0E12;border-color:transparent}
+.cta:hover::before{opacity:1}
+
+/* question */
+.q-cat{margin-bottom:22px}
+.q-text{font-family:var(--serif);font-size:clamp(2rem,5vw,4.4rem);line-height:1.04;margin-bottom:38px;max-width:20ch}
+.opts{display:flex;flex-direction:column;gap:11px;max-width:760px}
+.opt{display:flex;align-items:center;gap:16px;padding:17px 20px;background:var(--bg-2);border:1px solid var(--line);border-left:2px solid transparent;
+  text-align:left;color:var(--ink);font-size:1.05rem;font-family:var(--sans);position:relative;transition:border-color .18s,background .18s,transform .18s;will-change:transform}
+.opt:hover{background:var(--bg-3);border-left-color:var(--magenta)}
+.opt.sel{background:var(--magenta);color:#0E0E12;border-color:var(--magenta)}
+.opt .num{font-family:var(--mono);font-size:.72rem;color:var(--dim);flex-shrink:0;width:16px}
+.opt.sel .num{color:#0E0E12}
+.opt .lg{width:26px;height:26px;object-fit:contain;flex-shrink:0;border-radius:4px}
+.opt .ck{margin-left:auto;width:18px;height:18px;border:1.5px solid var(--line);flex-shrink:0;position:relative}
+.opt.sel .ck{background:#0E0E12;border-color:#0E0E12}
+.opt.sel .ck::after{content:'';position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid var(--magenta);border-width:0 2px 2px 0;transform:rotate(45deg)}
+/* slider */
+.slider-wrap{max-width:720px;margin-top:10px}
+.srange{-webkit-appearance:none;appearance:none;width:100%;height:2px;background:var(--line);outline:none;margin:38px 0 14px}
+.srange::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--magenta);cursor:none;box-shadow:0 0 14px var(--magenta)}
+.srange::-moz-range-thumb{width:22px;height:22px;border:none;border-radius:50%;background:var(--magenta);box-shadow:0 0 14px var(--magenta)}
+.sends{display:flex;justify-content:space-between;font-family:var(--mono);font-size:.7rem;letter-spacing:.12em;color:var(--dim)}
+.sval{font-family:var(--serif);font-size:2.2rem;color:var(--cyan);text-align:center;margin-top:8px}
+.nav{display:flex;gap:14px;margin-top:34px;max-width:760px}
+.btn{font-family:var(--sans);font-weight:700;font-size:.95rem;padding:14px 26px;background:var(--bg-2);border:1px solid var(--line);color:var(--ink);transition:.18s;will-change:transform}
+.btn:hover{border-color:var(--magenta)}
+.btn.primary{background:var(--magenta);color:#0E0E12;border-color:var(--magenta)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.35}
+
+/* loading */
+#loading .pad{align-items:center;text-align:center}
+.load-title{font-family:var(--serif);font-size:clamp(2.4rem,6vw,5rem);margin-bottom:30px}
+.load-log{font-family:var(--mono);font-size:.8rem;letter-spacing:.1em;color:var(--cyan);min-height:1.4em}
+.load-log .dim{color:var(--dim)}
+.load-bar{width:min(420px,70vw);height:2px;background:var(--line);margin:34px auto 0;overflow:hidden}
+.load-bar i{display:block;height:100%;width:0;background:var(--grad);animation:loadb 2.8s ease forwards}
+@keyframes loadb{to{width:100%}}
+
+/* result */
+#result .pad{padding-top:120px}
+.r-kicker{margin-bottom:16px}
+.r-name{font-family:var(--serif);font-size:clamp(2.6rem,7vw,6rem);line-height:.98;margin-bottom:14px}
+.r-tag{color:var(--dim);max-width:44ch;font-size:1.15rem;margin-bottom:14px}
+.r-level{display:inline-flex;align-items:center;gap:14px;margin-bottom:44px;font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;color:var(--dim)}
+.r-level .segs{display:flex;gap:5px}
+.r-level .seg{width:34px;height:5px;background:var(--bg-3)}
+.r-level .seg.f{background:var(--cyan)}
+.r-level b{color:var(--cyan)}
+.group{margin-bottom:44px}
+.group h3{font-family:var(--mono);font-size:.72rem;letter-spacing:.2em;color:var(--magenta);margin-bottom:18px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.tcard{background:var(--bg-2);border:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:8px;transition:.2s;will-change:transform}
+.tcard:hover{border-color:var(--magenta);transform:translateY(-3px)}
+.tcard .top{display:flex;align-items:center;gap:12px}
+.tcard .tile{width:44px;height:44px;background:var(--bg-3);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.tcard .tile img{width:30px;height:30px;object-fit:contain}
+.tcard .tname{font-weight:700;font-size:1.05rem}
+.tcard .tcat{font-family:var(--mono);font-size:.6rem;letter-spacing:.12em;color:var(--dim);margin-top:2px}
+.tcard .why{color:var(--ink);font-size:.95rem}
+.tcard .start{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;color:var(--cyan);border-top:1px solid var(--line);padding-top:9px;margin-top:auto}
+.next{background:linear-gradient(105deg,rgba(255,79,216,.09),rgba(79,232,232,.09));border:1px solid var(--magenta);padding:22px;margin-bottom:40px;display:flex;align-items:center;gap:18px}
+.next .tile{width:52px;height:52px;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.next .tile img{width:34px;height:34px;object-fit:contain}
+.next .lbl{font-family:var(--mono);font-size:.65rem;letter-spacing:.18em;color:var(--magenta)}
+.next .nn{font-family:var(--serif);font-size:1.7rem;margin:2px 0 4px}
+.next .nd{color:var(--dim);font-size:.95rem}
+.sharebar{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+.punch{font-family:var(--serif);font-size:clamp(1.4rem,3vw,2.1rem);color:var(--ink);margin:6px 0 40px;max-width:30ch}
+.punch b{color:var(--magenta);font-style:italic}
+.footer{font-family:var(--mono);font-size:.68rem;letter-spacing:.1em;color:var(--dim);margin-top:44px}
+
+.placeholder{background:repeating-linear-gradient(45deg,var(--bg-2) 0 12px,var(--bg-3) 12px 24px);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:.7rem;letter-spacing:.15em;color:var(--dim)}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.05ms!important}#grain{animation:none}}
+@media(max-width:560px){.pad{padding:92px 20px 60px}.opt .lg{display:none}}
+</style>
+</head>
+<body>
+<div id="grain"></div>
+<div id="cring"></div><div id="cdot"></div><div id="clabel"></div>
+<div id="pline"></div>
+<header id="topbar" class="hide">
+  <div class="wordmark">STA<b>C</b>KED</div>
+  <div id="counter"></div>
+</header>
+
+<!-- LANDING -->
+<section id="landing" class="screen on">
+  <canvas id="hero-fx"></canvas>
+  <div class="pad">
+    <div class="kicker mono">STACKED // AI TOOLKIT FINDER</div>
+    <h1 class="h-title">You've got the tools.<br><span class="serif it">Do you know which ones?</span></h1>
+    <p class="h-sub">A 2-minute scan that assembles your personal AI stack — and the one upgrade that moves you from prompting to delegating.</p>
+    <button class="cta" data-mag data-label="→" onclick="begin()">Begin the scan →</button>
+    <div class="h-meta">12 QUESTIONS · ~2 MIN · NO SIGNUP</div>
+  </div>
+</section>
+
+<!-- QUIZ -->
+<section id="quiz" class="screen">
+  <div class="pad">
+    <div class="q-cat mono" id="qcat"></div>
+    <h2 class="q-text serif" id="qtext"></h2>
+    <div id="qbody"></div>
+    <div class="nav">
+      <button class="btn" id="backBtn" onclick="back()">← Back</button>
+      <button class="btn primary" id="nextBtn" onclick="advance()" disabled>Next →</button>
+    </div>
+  </div>
+</section>
+
+<!-- LOADING -->
+<section id="loading" class="screen">
+  <div class="pad">
+    <div class="load-title serif">Assembling your stack<span id="dots">…</span></div>
+    <div class="load-log mono" id="loadlog" aria-live="polite"></div>
+    <div class="load-bar"><i></i></div>
+  </div>
+</section>
+
+<!-- RESULT -->
+<section id="result" class="screen">
+  <div class="pad">
+    <div class="r-kicker mono">YOUR STACK · <span id="rcode"></span></div>
+    <h2 class="r-name serif" id="rname"></h2>
+    <p class="r-tag" id="rtag"></p>
+    <div class="r-level"><span>PROMPTING</span><div class="segs" id="rsegs"></div><span id="rlvl"></span><span>DELEGATING</span></div>
+    <div class="punch" id="rpunch"></div>
+    <div id="rgroups"></div>
+    <div class="next" id="rnext"></div>
+    <div class="sharebar">
+      <button class="btn primary" data-mag data-label="POST" onclick="shareX()">Share on X →</button>
+      <button class="btn" data-mag data-label="COPY" onclick="copyLink(this)">Copy link</button>
+      <button class="btn" onclick="restart()">Retake</button>
+    </div>
+    <div class="footer">STACKED — built at Network School · <span id="rurl"></span></div>
+  </div>
+</section>
+
+<script>
+/* ============ DATA ============ */
+const TOOLS = {
+ chatgpt:{n:"ChatGPT",c:"REASONING",why:"The default all-rounder — chat, images, voice, code in one place.",s:"chatgpt.com — try the paid tier for memory."},
+ claude:{n:"Claude",c:"REASONING",why:"Best for long docs, careful writing, and code that reads like a human wrote it.",s:"claude.ai → start a Project to keep context."},
+ gemini:{n:"Gemini",c:"REASONING",why:"Deeply wired into Google — Search, Gmail, Docs, Android.",s:"gemini.google.com or right in Workspace."},
+ perplexity:{n:"Perplexity",c:"RESEARCH",why:"Answers with live citations — a search engine that actually answers.",s:"perplexity.ai — use Pro for deeper reports."},
+ notebooklm:{n:"NotebookLM",c:"RESEARCH",why:"Upload your sources, get grounded answers + audio overviews. Rarely hallucinates.",s:"notebooklm.google.com — free, drop in your PDFs."},
+ grok:{n:"Grok",c:"REASONING",why:"Real-time, wired into X. Good for the pulse of right-now.",s:"grok.com or inside X."},
+ cursor:{n:"Cursor",c:"CODE",why:"AI-first editor — multi-file context, agents in your codebase.",s:"cursor.com — import your VS Code setup."},
+ "github-copilot":{n:"GitHub Copilot",c:"CODE",why:"Autocomplete-to-agent inside every major editor.",s:"github.com/features/copilot"},
+ "claude-code":{n:"Claude Code",c:"CODE",why:"Terminal-native agent that reads your whole repo and just does it.",s:"The jump from autocomplete to delegation. `npm i -g @anthropic-ai/claude-code`"},
+ codex:{n:"OpenAI Codex",c:"CODE",why:"Autonomous cloud engineer — hand it an issue, get a PR back.",s:"Runs in CLI, IDE, or the cloud."},
+ replit:{n:"Replit",c:"CODE",why:"Build & host an app from a prompt, zero setup, all in the browser.",s:"replit.com — describe your app to Agent."},
+ v0:{n:"v0",c:"CODE",why:"Prompt → production React/Tailwind UI in seconds.",s:"v0.app"},
+ bolt:{n:"Bolt",c:"CODE",why:"In-browser prompt-to-full-app builder.",s:"bolt.new"},
+ lovable:{n:"Lovable",c:"CODE",why:"Natural language → full-stack app. Built for non-engineers.",s:"lovable.dev"},
+ devin:{n:"Devin",c:"CODE",why:"An autonomous software engineer in a sandbox — for scoped, hands-off work.",s:"devin.ai"},
+ midjourney:{n:"Midjourney",c:"IMAGE",why:"The aesthetic benchmark for generated imagery.",s:"midjourney.com — web app, not just Discord now."},
+ "gpt-image":{n:"GPT Image",c:"IMAGE",why:"Reasoning-native images with near-perfect text rendering.",s:"Inside ChatGPT."},
+ ideogram:{n:"Ideogram",c:"IMAGE",why:"Best-in-class readable text in images — posters, mockups.",s:"ideogram.ai"},
+ "adobe-firefly":{n:"Adobe Firefly",c:"IMAGE",why:"Commercially-safe, licensed — inside Photoshop & Illustrator.",s:"Right in your Adobe apps."},
+ figma:{n:"Figma AI",c:"DESIGN",why:"Generate, lay out, and edit inside the tool you already design in.",s:"Built into Figma."},
+ framer:{n:"Framer",c:"DESIGN",why:"Prompt → published, responsive website.",s:"framer.com"},
+ canva:{n:"Canva AI",c:"DESIGN",why:"Prompt-based design for social, ads, decks — for non-designers.",s:"canva.com — Magic Studio."},
+ runway:{n:"Runway",c:"VIDEO",why:"A whole video studio — generation plus real editing tools.",s:"runwayml.com"},
+ veo:{n:"Veo",c:"VIDEO",why:"True 4K video with synced native audio in one pass.",s:"Via Google / Flow."},
+ kling:{n:"Kling",c:"VIDEO",why:"Cinematic multi-shot clips, 4K.",s:"klingai.com"},
+ heygen:{n:"HeyGen",c:"VIDEO",why:"AI avatars + 175-language dubbing with lip-sync.",s:"heygen.com"},
+ descript:{n:"Descript",c:"VIDEO",why:"Edit video by editing the transcript.",s:"descript.com"},
+ elevenlabs:{n:"ElevenLabs",c:"AUDIO",why:"The best AI voice + music — licensed, so you can monetize.",s:"elevenlabs.io"},
+ suno:{n:"Suno",c:"AUDIO",why:"Type a vibe, get a full song.",s:"suno.com"},
+ zapier:{n:"Zapier",c:"AUTOMATE",why:"No-code glue across 8,000+ apps — now with agents.",s:"zapier.com — start with one Zap."},
+ n8n:{n:"n8n",c:"AUTOMATE",why:"An agent on a canvas — self-hostable, reasons through multi-step ops.",s:"n8n.io"},
+ make:{n:"Make",c:"AUTOMATE",why:"Visual automation with AI modules.",s:"make.com"},
+ "claude-cowork":{n:"Claude cowork",c:"AGENT",why:"A desktop coworker that operates your actual apps and returns deliverables.",s:"The delegation jump for knowledge work."},
+ "chatgpt-agent":{n:"ChatGPT Agent",c:"AGENT",why:"Computer-use agent that navigates the web and does multi-step tasks.",s:"Inside ChatGPT (Agent mode)."},
+ manus:{n:"Manus",c:"AGENT",why:"A general autonomous agent: research → code → deploy.",s:"manus.im"},
+ clay:{n:"Clay",c:"AUTOMATE",why:"AI-enriched prospecting — find→enrich→reach, automated.",s:"clay.com"},
+ apollo:{n:"Apollo",c:"AUTOMATE",why:"AI sales engagement + a prospect database.",s:"apollo.io"},
+ hubspot:{n:"HubSpot Breeze",c:"AUTOMATE",why:"AI agents sitting right next to your CRM data.",s:"hubspot.com"},
+ intercom:{n:"Intercom Fin",c:"AGENT",why:"Autonomous support — resolves tickets at ~$1 each.",s:"intercom.com"},
+ elicit:{n:"Elicit",c:"RESEARCH",why:"Structured data extraction across hundreds of papers.",s:"elicit.com"},
+ consensus:{n:"Consensus",c:"RESEARCH",why:"Cited answers + a '% of studies agree' meter.",s:"consensus.app"},
+ scite:{n:"Scite",c:"RESEARCH",why:"Tells you if a citing paper supports or contradicts a claim.",s:"scite.ai"},
+ notion:{n:"Notion AI",c:"WORK",why:"Writing + agents inside the workspace you already live in.",s:"notion.com"},
+ "m365-copilot":{n:"M365 Copilot",c:"WORK",why:"AI across Word, Excel, Outlook, Teams — cross-context memory.",s:"Via your Microsoft 365."},
+ gamma:{n:"Gamma",c:"WORK",why:"Prompt → polished decks, docs, and pages.",s:"gamma.app"},
+ granola:{n:"Granola",c:"WORK",why:"Enhances your own meeting notes — no bot joins the call.",s:"granola.ai"},
+ grammarly:{n:"Grammarly",c:"WORK",why:"Tone, clarity, and rewrite everywhere you type.",s:"grammarly.com"},
+ khanmigo:{n:"Khanmigo",c:"WORK",why:"A tutor that makes you do the reasoning.",s:"khanacademy.org"},
+ jasper:{n:"Jasper",c:"AUTOMATE",why:"Brand-trained marketing content at scale.",s:"jasper.ai"},
+ coderabbit:{n:"CodeRabbit",c:"CODE",why:"AI PR review that catches what you skim.",s:"coderabbit.ai"},
+};
+
+// persona: editorial name, tagline, punch, grouped stack (title + tool slugs), next-level stretch
+const P = {
+ vibe:{name:"The Prototyper",tag:"You ship by intent, not syntax. AI is your whole engineering team.",
+   groups:[["THINK",["claude","chatgpt"]],["BUILD",["cursor","claude-code","v0"]],["SHIP",["replit"]]], next:"codex"},
+ prodev:{name:"The Engineer",tag:"A career builder. AI is a colleague, not a crutch.",
+   groups:[["THINK",["claude"]],["BUILD",["cursor","github-copilot","claude-code"]],["REVIEW",["coderabbit"]]], next:"codex"},
+ creator:{name:"The Broadcaster",tag:"You make for an audience. Distribution is the product.",
+   groups:[["SCRIPT",["claude","chatgpt"]],["MAKE",["midjourney","runway","elevenlabs"]],["EDIT",["descript"]]], next:"veo"},
+ founder:{name:"The Operator",tag:"You wear every hat. AI is your first ten employees.",
+   groups:[["THINK",["claude","perplexity"]],["MAKE",["gamma","cursor"]],["AUTOMATE",["zapier","n8n","clay"]]], next:"claude-cowork"},
+ whitecollar:{name:"The Professional",tag:"Knowledge work, high stakes, low tolerance for hallucination.",
+   groups:[["THINK",["claude","perplexity"]],["WORK",["m365-copilot","notion","granola"]],["RESEARCH",["notebooklm"]]], next:"claude-cowork"},
+ researcher:{name:"The Scholar",tag:"You turn existing knowledge into new knowledge. Citations are sacred.",
+   groups:[["SEARCH",["perplexity","consensus"]],["SYNTHESIZE",["notebooklm","elicit"]],["VERIFY",["scite"]]], next:"claude-code"},
+ designer:{name:"The Maker",tag:"AI accelerates iteration, not ideation. Taste stays yours.",
+   groups:[["IMAGINE",["midjourney","ideogram"]],["DESIGN",["figma","adobe-firefly"]],["SHIP",["framer"]]], next:"gamma"},
+ marketer:{name:"The Amplifier",tag:"Traffic, conversions, pipeline. Content is a means to an end.",
+   groups:[["WRITE",["chatgpt","jasper"]],["DESIGN",["canva","gamma"]],["AUTOMATE",["hubspot","clay"]]], next:"apollo"},
+ student:{name:"The Student",tag:"AI as tutor and scaffold. Learn the thing — don't just copy it.",
+   groups:[["LEARN",["chatgpt","claude"]],["STUDY",["notebooklm","khanmigo"]],["POLISH",["grammarly"]]], next:"perplexity"},
+ beginner:{name:"The Curious",tag:"You've tried it. Now make it useful for one real thing.",
+   groups:[["START",["chatgpt","claude"]],["GROW",["perplexity","notion"]]], next:"gamma"},
+};
+const LVL = {1:"Curious",2:"Daily driver",3:"Power user",4:"Delegator"};
+
+const Q = [
+ {id:"role",cat:"CONTEXT",type:"single",q:"What's your world?",
+  o:[["vibe","🛠️","I build my own products / apps"],["prodev","💻","I'm a software engineer"],["creator","🎬","I create content for an audience"],
+     ["founder","🚀","I run a company or hustle"],["whitecollar","💼","I do knowledge work in a company"],["researcher","🔬","I do research / academia"],
+     ["designer","🎨","I design — UI, brand, visual"],["marketer","📣","I do marketing / growth"],["student","🎓","I'm a student"],["beginner","🌱","I'm just getting into AI"]]},
+ {id:"goal",cat:"GOAL",type:"multi",q:"What are you trying to do with AI?",hint:"Pick all that apply.",
+  o:[["think","💭","Think / write / decide"],["code","⌨️","Build software"],["visual","🎨","Make images or video"],
+     ["automate","⚙️","Automate repetitive work"],["research","🔎","Find & synthesize information"],["work","📄","Get through daily work faster"]]},
+ {id:"comfort",cat:"DEPTH",type:"slider",q:"How deep are you, really?",ends:["Curious","Power user"]},
+ {id:"surface",cat:"WORKFLOW",type:"single",q:"Where do you spend your day?",
+  o:[["browser","🌐","A browser, mostly"],["ide","⌨️","An editor / terminal"],["docs","📄","Docs, email, decks"],
+     ["canvas","🎨","A design canvas"],["data","📊","Spreadsheets & data"],["social","📱","Social / content platforms"]]},
+ {id:"modality",cat:"STYLE",type:"single",q:"How do you want AI to work?",
+  o:[["chat","💬","I chat with it and copy the answer"],["apps","🧩","It works inside my apps"],["nocode","⚙️","I wire up no-code workflows"],
+     ["agents","🎯","I want agents that just go do it"],["api","🔌","I build against APIs"]]},
+ {id:"tools",cat:"CURRENT",type:"multi",q:"Which do you already use?",hint:"This reads your current tier.",logos:true,
+  o:[["chatgpt","","ChatGPT"],["claude","","Claude"],["gemini","","Gemini"],["perplexity","","Perplexity"],["midjourney","","Midjourney"],
+     ["canva","","Canva"],["cursor","","Cursor"],["github-copilot","","Copilot"],["notion","","Notion"],["zapier","","Zapier"],
+     ["claude-code","","Claude Code"],["codex","","Codex"],["claude-cowork","","cowork / agents"],["none","🤷","None yet"]]},
+ {id:"code",cat:"CRAFT",type:"single",q:"Do you write or ship code?",
+  o:[["none","🚫","Never"],["vibe","✨","I vibe-code — describe it, AI builds it"],["pro","💻","Professionally, in a real codebase"]]},
+ {id:"content",cat:"OUTPUT",type:"single",q:"Do you make things for an audience?",
+  o:[["no","—","Not really"],["some","📸","Occasionally"],["job","🎥","It's my job"]]},
+ {id:"auto",cat:"LEVERAGE",type:"single",q:"How do repetitive tasks get done?",
+  o:[["manual","✋","I do them by hand"],["shortcuts","⚡","A few shortcuts / templates"],["flows","🔗","I build workflows"],["agents","🤖","Agents handle them"]]},
+ {id:"friction",cat:"FRICTION",type:"single",q:"What's your biggest friction?",
+  o:[["context","🧵","It forgets my context"],["middle","🪜","I still do all the steps in between"],["trust","🔒","I don't trust it enough to hand off"],
+     ["quality","✨","Output isn't good / on-brand enough"],["start","🌱","I don't know where to start"]]},
+ {id:"research",cat:"INPUT",type:"slider",q:"How much is finding & synthesizing info?",ends:["Rarely","Constantly"]},
+ {id:"ambition",cat:"AMBITION",type:"single",q:"How far do you want to go?",
+  o:[["keep","🚶","Just keep up"],["faster","🏃","Get meaningfully faster"],["build","🏗️","Build my own agents & workflows"],["auto","🛸","Go as autonomous as possible"]]},
+];
+
+/* ============ STATE + ENGINE ============ */
+const A = {}; let qi = 0;
+const $ = s => document.querySelector(s);
+const LOGO = slug => `assets/tools/${slug}.png`;
+
+// restore from URL or localStorage
+try{
+  const u=new URLSearchParams(location.search).get('a');
+  if(u){Object.assign(A,JSON.parse(atob(u)));showResult(true);}
+  else{const s=localStorage.getItem('stacked');if(s)Object.assign(A,JSON.parse(s));}
+}catch(e){}
+
+function save(){try{localStorage.setItem('stacked',JSON.stringify(A))}catch(e){}}
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));$('#'+id).classList.add('on');window.scrollTo(0,0);}
+function begin(){qi=0;$('#topbar').classList.remove('hide');show('quiz');renderQ();}
+function restart(){for(const k in A)delete A[k];localStorage.removeItem('stacked');history.replaceState({},'',location.pathname);$('#topbar').classList.add('hide');show('landing');}
+
+function renderQ(){
+  const q=Q[qi];
+  $('#pline').style.width=(qi/Q.length*100)+'%';
+  $('#counter').innerHTML=`<b>${String(qi+1).padStart(2,'0')}</b> / ${Q.length} · ${q.cat}`;
+  $('#qcat').textContent=(q.hint?q.hint:'ONE IDEA AT A TIME');
+  const qt=$('#qtext'); qt.textContent=q.q; qt.classList.remove('reveal');void qt.offsetWidth;qt.classList.add('reveal');
+  const b=$('#qbody'); b.innerHTML=''; b.classList.remove('reveal');void b.offsetWidth;b.classList.add('reveal');
+  if(q.type==='slider'){
+    const v=A[q.id]!==undefined?A[q.id]:50;
+    b.innerHTML=`<div class="slider-wrap"><input class="srange" type="range" min="0" max="100" value="${v}" oninput="setSlider('${q.id}',this.value)">
+      <div class="sval serif" id="sval">${sliderWord(q,v)}</div><div class="sends"><span>${q.ends[0]}</span><span>${q.ends[1]}</span></div></div>`;
+    A[q.id]=A[q.id]!==undefined?A[q.id]:50; // slider always has a value
+  } else {
+    const box=document.createElement('div');box.className='opts';
+    q.o.forEach((o,i)=>{
+      const [v,em,label]=o;
+      const sel=q.type==='multi'?(A[q.id]||[]).includes(v):A[q.id]===v;
+      const el=document.createElement('button');el.className='opt'+(sel?' sel':'');el.setAttribute('data-mag','');el.setAttribute('data-label',q.type==='multi'?'PICK':'→');
+      const glyph=(q.logos&&v!=='none')?`<img class="lg" src="${LOGO(v)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'lg',textContent:'${em||'•'}'}))">`:`<span class="num">${em||String.fromCharCode(65+i)}</span>`;
+      el.innerHTML=`${glyph}<span>${label}</span>`+(q.type==='multi'?'<span class="ck"></span>':'');
+      el.onclick=()=>pick(q,v);
+      box.appendChild(el);
+    });
+    b.appendChild(box);
+  }
+  $('#backBtn').style.visibility=qi===0?'hidden':'visible';
+  $('#nextBtn').textContent=qi===Q.length-1?'See my stack →':'Next →';
+  syncNext(q); bindMagnetic();
+}
+function sliderWord(q,v){const i=Math.min(3,Math.floor(v/25));return ['Curious','Getting there','Fluent','Power user'][i];}
+function setSlider(id,v){A[id]=+v;const q=Q[qi];$('#sval').textContent=sliderWord(q,+v);save();syncNext(q);}
+function pick(q,v){
+  if(q.type==='multi'){
+    let a=A[q.id]||[];
+    if(v==='none'){a=a.includes('none')?[]:['none'];}else{a=a.filter(x=>x!=='none');a.includes(v)?a.splice(a.indexOf(v),1):a.push(v);}
+    A[q.id]=a;renderKeepScroll(q);save();
+  }else{A[q.id]=v;save();renderQ();setTimeout(advance,200);}
+}
+function renderKeepScroll(q){ // re-render multi without losing position
+  document.querySelectorAll('#qbody .opt').forEach((el,i)=>{
+    const v=q.o[i][0];const sel=(A[q.id]||[]).includes(v);el.classList.toggle('sel',sel);
+  });
+  syncNext(q);
+}
+function syncNext(q){
+  const ok=q.type==='multi'?(A[q.id]&&A[q.id].length>0):A[q.id]!==undefined;
+  $('#nextBtn').disabled=!ok;
+}
+function advance(){
+  const q=Q[qi];const ok=q.type==='multi'?(A[q.id]&&A[q.id].length>0):A[q.id]!==undefined;
+  if(!ok)return;
+  if(qi<Q.length-1){qi++;renderQ();}else runLoading();
+}
+function back(){if(qi>0){qi--;renderQ();}}
+
+/* keyboard */
+document.addEventListener('keydown',e=>{
+  if(!$('#quiz').classList.contains('on'))return;
+  const q=Q[qi];
+  if(e.key==='Enter'&&!$('#nextBtn').disabled)advance();
+  else if(e.key==='Backspace')back();
+  else if(q.o&&/^[1-9]$/.test(e.key)){const idx=+e.key-1;if(q.o[idx])pick(q,q.o[idx][0]);}
+});
+
+/* ============ SCORING ============ */
+function scoreLevel(){
+  let s=0,n=0;
+  const c=A.comfort??50; s+=(c/100)*4; n++;
+  const mod={chat:1,apps:2,nocode:3,agents:4,api:4}[A.modality]; if(mod){s+=mod;n++;}
+  const au={manual:1,shortcuts:2,flows:3,agents:4}[A.auto]; if(au){s+=au;n++;}
+  const am={keep:1,faster:2,build:3,auto:4}[A.ambition]; if(am){s+=am;n++;}
+  const t=A.tools||[]; let tt=1;
+  if(t.some(x=>['claude-code','codex','claude-cowork'].includes(x)))tt=4;
+  else if(t.some(x=>['cursor','github-copilot','zapier'].includes(x)))tt=3;
+  else if(t.some(x=>['claude','chatgpt','gemini','perplexity','midjourney','canva','notion'].includes(x)))tt=2;
+  if(!t.includes('none')&&t.length){s+=tt;n++;}
+  let lvl=Math.round(s/Math.max(1,n));
+  if(t.includes('none'))lvl=1;
+  return Math.max(1,Math.min(4,lvl));
+}
+function scorePersona(){
+  let p=A.role||'beginner';
+  // refine: builders split by code answer
+  if((p==='vibe'||p==='prodev')){p=A.code==='pro'?'prodev':(A.code==='none'?'founder':'vibe');}
+  if(p==='beginner'&&A.tools&&A.tools.filter(x=>x!=='none').length>=3){p='whitecollar';} // not really a beginner
+  return P[p]?p:'beginner';
+}
+
+/* ============ LOADING ============ */
+function runLoading(){
+  $('#pline').style.width='100%';$('#topbar').classList.add('hide');show('loading');
+  const names=Object.values(TOOLS).map(t=>t.n).sort(()=>.5-Math.random());
+  const log=$('#loadlog');let i=0;
+  const timer=setInterval(()=>{
+    log.innerHTML=`<span class="dim">scanning //</span> ${names[i%names.length]}`;i++;
+  },170);
+  let d=0;setInterval(()=>{$('#dots').textContent='…'.slice(0,(d++%3)+1)},400);
+  setTimeout(()=>{clearInterval(timer);showResult();},2800);
+}
+
+/* ============ RESULT ============ */
+function showResult(fromURL){
+  const pid=scorePersona();const p=P[pid];const lvl=scoreLevel();
+  const code=pid.slice(0,4).toUpperCase()+'·L'+lvl;
+  $('#rcode').textContent=code;
+  $('#rname').textContent=p.name;
+  $('#rtag').textContent=p.tag;
+  const segs=$('#rsegs');segs.innerHTML='';for(let i=1;i<=4;i++){const s=document.createElement('div');s.className='seg'+(i<=lvl?' f':'');segs.appendChild(s);}
+  $('#rlvl').innerHTML=`LEVEL <b>${lvl}</b> · ${LVL[lvl].toUpperCase()}`;
+  $('#rpunch').innerHTML= lvl>=4
+    ? `You're a <b>delegator</b>. The frontier isn't a new tool — it's trusting agents with more.`
+    : `The whole ladder is one move: <b>prompting → delegating</b>. Your next level does the middle for you.`;
+  // groups
+  const gb=$('#rgroups');gb.innerHTML='';let delay=0;
+  p.groups.forEach(([title,slugs])=>{
+    const g=document.createElement('div');g.className='group';
+    g.innerHTML=`<h3>${title}</h3>`;
+    const cards=document.createElement('div');cards.className='cards';
+    slugs.forEach(slug=>{const t=TOOLS[slug];if(!t)return;
+      const el=document.createElement('div');el.className='tcard reveal';el.style.animationDelay=(delay+=60)+'ms';el.setAttribute('data-mag','');
+      el.innerHTML=`<div class="top"><span class="tile"><img src="${LOGO(slug)}" alt="" onerror="this.style.display='none'"></span>
+        <span><span class="tname">${t.n}</span><span class="tcat" style="display:block">${t.c}</span></span></div>
+        <div class="why">${t.why}</div><div class="start">▸ ${t.s}</div>`;
+      cards.appendChild(el);
+    });
+    g.appendChild(cards);gb.appendChild(g);
+  });
+  // next level
+  const nt=TOOLS[p.next];const nx=$('#rnext');
+  if(nt){nx.style.display='flex';nx.innerHTML=`<span class="tile"><img src="${LOGO(p.next)}" alt="" onerror="this.style.display='none'"></span>
+    <div><div class="lbl">YOUR NEXT LEVEL →</div><div class="nn serif">${nt.n}</div><div class="nd">${nt.why}</div></div>`;}
+  else nx.style.display='none';
+  // share url with encoded answers
+  const enc=btoa(JSON.stringify(A));const url=location.origin+location.pathname+'?a='+enc;
+  window._url=url;$('#rurl').innerHTML=`<a href="${url}">shareable link</a>`;
+  if(!fromURL)history.replaceState({},'',location.pathname+'?a='+enc);
+  $('#topbar').classList.add('hide');show('result');bindMagnetic();
+}
+function shareX(){const p=P[scorePersona()];const t=`I'm ${p.name} on the AI stack ladder 🪜\n\nWhat's your AI stack? ${window._url||location.href}`;
+  window.open('https://twitter.com/intent/tweet?text='+encodeURIComponent(t),'_blank');}
+function copyLink(btn){navigator.clipboard.writeText(window._url||location.href);const o=btn.textContent;btn.textContent='Copied ✓';setTimeout(()=>btn.textContent=o,1400);}
+
+/* ============ CURSOR + MAGNETIC + ABERRATION ============ */
+(function(){
+  if(matchMedia('(pointer:coarse)').matches)return;
+  const ring=$('#cring'),dot=$('#cdot'),label=$('#clabel');
+  let mx=innerWidth/2,my=innerHeight/2,rx=mx,ry=my;
+  addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;dot.style.transform=`translate(${mx}px,${my}px) translate(-50%,-50%)`;
+    label.style.transform=`translate(${mx+14}px,${my+14}px)`;});
+  (function loop(){rx+=(mx-rx)*.18;ry+=(my-ry)*.18;ring.style.transform=`translate(${rx}px,${ry}px) translate(-50%,-50%)`;requestAnimationFrame(loop);})();
+  document.addEventListener('mouseover',e=>{const t=e.target.closest('button,a,input,[data-mag]');
+    if(t){ring.classList.add('hot');const l=t.getAttribute('data-label');if(l){label.textContent=l;label.style.opacity='1';}}});
+  document.addEventListener('mouseout',e=>{const t=e.target.closest('button,a,input,[data-mag]');if(t){ring.classList.remove('hot');label.style.opacity='0';}});
+})();
+function bindMagnetic(){
+  if(matchMedia('(pointer:coarse)').matches||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  document.querySelectorAll('[data-mag]').forEach(el=>{
+    if(el._mag)return;el._mag=1;
+    el.addEventListener('mousemove',e=>{const r=el.getBoundingClientRect();const dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+      el.style.transform=`translate(${dx*.18}px,${dy*.22}px)`;});
+    el.addEventListener('mouseleave',()=>{el.style.transform='';});
+  });
+}
+bindMagnetic();
+
+/* ============ LANDING HERO (lightweight canvas; WebGL displacement is stage 2) ============ */
+(function(){
+  const cv=$('#hero-fx');if(!cv)return;const ctx=cv.getContext('2d');
+  let W,H,t=0,pm={x:.5,y:.5};const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  function size(){W=cv.width=innerWidth;H=cv.height=innerHeight;}
+  size();addEventListener('resize',size);
+  addEventListener('mousemove',e=>{pm.x=e.clientX/innerWidth;pm.y=e.clientY/innerHeight;});
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    const cx=W*(0.35+pm.x*0.3),cy=H*(0.4+pm.y*0.3);
+    const g=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.max(W,H)*.7);
+    g.addColorStop(0,'rgba(255,79,216,0.16)');g.addColorStop(.5,'rgba(79,232,232,0.06)');g.addColorStop(1,'rgba(14,14,18,0)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    // drifting neon lines
+    ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<3;i++){
+      const y=H*(.3+i*.2)+Math.sin(t*.6+i)*40;
+      const grd=ctx.createLinearGradient(0,y,W,y);
+      grd.addColorStop(0,'rgba(255,79,216,0)');grd.addColorStop(.5,i%2?'rgba(79,232,232,.5)':'rgba(255,79,216,.5)');grd.addColorStop(1,'rgba(79,232,232,0)');
+      ctx.strokeStyle=grd;ctx.lineWidth=1;ctx.beginPath();
+      for(let x=0;x<=W;x+=8){ctx.lineTo(x,y+Math.sin(x*.006+t+i)*22);}ctx.stroke();
+    }
+    ctx.globalCompositeOperation='source-over';
+    if(!reduce)t+=.012;requestAnimationFrame(draw);
+  }
+  draw();
+})();
+if(A.role&&!location.search.includes('a='))begin(); // resume in-progress (has answers) → but keep landing if fresh
+</script>
+</body>
+</html>
